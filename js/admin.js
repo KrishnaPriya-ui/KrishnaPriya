@@ -26,11 +26,16 @@ async function adminLogin(e) {
     document.getElementById('adminPass').value = '';
     err.classList.add('hidden');
   } catch (error) {
-    err.textContent = error.code === 'auth/configuration-not-found' || error.code === 'auth/operation-not-allowed'
-      ? 'Firebase Authentication is not configured. In Firebase Console, click Get started under Authentication, enable Email/Password, and save.'
-      : error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password' || error.code === 'auth/user-not-found'
-        ? 'Incorrect passcode, or the Firebase admin account has not been created.'
-        : error.message;
+    const projectId = firebaseAuth && firebaseAuth.app && firebaseAuth.app.options.projectId;
+    if (error.code === 'auth/configuration-not-found') {
+      err.textContent = `Firebase has no Authentication configuration for project "${projectId || 'unknown'}". In Firebase Console, verify this exact Project ID under Project settings → General. If it matches, enable the Identity Toolkit API for the same Google Cloud project, then confirm Email/Password is enabled under Authentication → Sign-in method.`;
+    } else if (error.code === 'auth/operation-not-allowed') {
+      err.textContent = `Email/Password sign-in is disabled for Firebase project "${projectId || 'unknown'}". Enable it under Authentication → Sign-in method.`;
+    } else if (error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password' || error.code === 'auth/user-not-found') {
+      err.textContent = 'Incorrect passcode, or the Firebase admin account has not been created.';
+    } else {
+      err.textContent = error.message;
+    }
     err.classList.remove('hidden');
   } finally {
     button.disabled = false;

@@ -11,13 +11,13 @@ const PHONE_DISPLAY = '+91 92512 00453';
 const ADMIN_EMAIL = 'mamtamadan1980@gmail.com';
 
 const firebaseConfig = {
-  apiKey: 'AIzaSyChS_IqLnv4xT-ecChHgIuQD5Lc5Z4fSuw',
-  authDomain: 'krishnapriya-d4f85.firebaseapp.com',
-  projectId: 'krishnapriya-d4f85',
-  storageBucket: 'krishnapriya-d4f85.firebasestorage.app',
-  messagingSenderId: '256102119906',
-  appId: '1:256102119906:web:daa66cc034d89973c3e1bb',
-  measurementId: 'G-XD9YBFQYVS'
+  apiKey: 'AIzaSyBqAj1zRNRcYukPeBzFJP_2KmjDq2f5CdY',
+  authDomain: 'krishna-priya-bbd6c.firebaseapp.com',
+  projectId: 'krishna-priya-bbd6c',
+  storageBucket: 'krishna-priya-bbd6c.firebasestorage.app',
+  messagingSenderId: '1044907640346',
+  appId: '1:1044907640346:web:b79fccd7a818481d20b3a3',
+  measurementId: 'G-GCKLJC44XP'
 };
 
 const DEFAULT_PRODUCTS = [

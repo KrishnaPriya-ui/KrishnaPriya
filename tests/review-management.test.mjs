@@ -40,7 +40,7 @@ test('phone and WhatsApp contact details use the same number', () => {
   assert.match(sharedText, /https:\/\/wa\.me\/\$\{WHATSAPP_CHAT\}.*\$\{PHONE_DISPLAY\}/);
   for (const page of ['index.html', 'catalog.html', 'about.html', 'contact.html', 'admin.html', 'ethnic-wear.html', 'western-wear.html', 'nightwear.html', 'cosmetics-jewelry.html']) {
     const html = fs.readFileSync(new URL(page, projectRoot), 'utf8');
-    assert.match(html, /js\/data\.js\?v=6/);
+    assert.match(html, /js\/data\.js\?v=7/);
     assert.match(html, /js\/shared\.js\?v=4/);
   }
 });
@@ -50,8 +50,11 @@ test('admin passcode signs in through Firebase Authentication', () => {
   assert.match(adminText, /getFirebaseAuth\(\)\.signInWithEmailAndPassword/);
   assert.match(adminText, /onAuthStateChanged/);
   assert.match(adminText, /auth\/configuration-not-found/);
+  assert.match(adminText, /Project ID/);
+  assert.match(adminText, /Identity Toolkit API/);
   assert.match(adminHtmlText, /firebase-auth-compat\.js/);
   assert.match(dataText, /const ADMIN_EMAIL = 'mamtamadan1980@gmail\.com'/);
+  assert.match(dataText, /projectId: 'krishna-priya-bbd6c'/);
   assert.doesNotMatch(dataText, /kp_admin_pass|admin123/);
   assert.match(firestoreRulesText, /request\.auth\.token\.email == 'mamtamadan1980@gmail\.com'/);
   assert.match(firestoreRulesText, /match \/products\/\{productId\}[\s\S]*allow read: if true;[\s\S]*allow write: if isAdmin\(\);/);
