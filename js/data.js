@@ -55,13 +55,21 @@ let privateFirebaseUnsubscribers = [];
 let hasReceivedRemoteProducts = false;
 
 function initializeFirebase() {
-  if (!window.firebase || !window.firebase.firestore) return null;
-  if (!firebaseDb) {
-    const existingApp = window.firebase.apps && window.firebase.apps.length ? window.firebase.apps[0] : window.firebase.initializeApp(firebaseConfig);
-    firebaseDb = existingApp.firestore();
-    if (typeof existingApp.auth === 'function') firebaseAuth = existingApp.auth();
-  }
+  if (!window.firebase) return null;
+  const existingApp = window.firebase.apps && window.firebase.apps.length
+    ? window.firebase.apps[0]
+    : window.firebase.initializeApp(firebaseConfig);
+  if (!firebaseDb && typeof existingApp.firestore === 'function') firebaseDb = existingApp.firestore();
+  if (!firebaseAuth && typeof existingApp.auth === 'function') firebaseAuth = existingApp.auth();
   return firebaseDb;
+}
+
+function getFirebaseAuth() {
+  initializeFirebase();
+  if (!firebaseAuth) {
+    throw new Error('Firebase Authentication SDK did not load. Deploy the latest admin.html and verify the Firebase Auth script is reachable.');
+  }
+  return firebaseAuth;
 }
 
 function getFirebaseCollection(name) {

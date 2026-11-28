@@ -40,13 +40,14 @@ test('phone and WhatsApp contact details use the same number', () => {
   assert.match(sharedText, /https:\/\/wa\.me\/\$\{WHATSAPP_CHAT\}.*\$\{PHONE_DISPLAY\}/);
   for (const page of ['index.html', 'catalog.html', 'about.html', 'contact.html', 'admin.html', 'ethnic-wear.html', 'western-wear.html', 'nightwear.html', 'cosmetics-jewelry.html']) {
     const html = fs.readFileSync(new URL(page, projectRoot), 'utf8');
-    assert.match(html, /js\/data\.js\?v=5/);
+    assert.match(html, /js\/data\.js\?v=6/);
     assert.match(html, /js\/shared\.js\?v=4/);
   }
 });
 
 test('admin passcode signs in through Firebase Authentication', () => {
   assert.match(adminText, /signInWithEmailAndPassword\(ADMIN_EMAIL, val\)/);
+  assert.match(adminText, /getFirebaseAuth\(\)\.signInWithEmailAndPassword/);
   assert.match(adminText, /onAuthStateChanged/);
   assert.match(adminText, /auth\/configuration-not-found/);
   assert.match(adminHtmlText, /firebase-auth-compat\.js/);

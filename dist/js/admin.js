@@ -22,8 +22,7 @@ async function adminLogin(e) {
   const button = e.target.querySelector('button');
   button.disabled = true;
   try {
-    if (!firebaseAuth) throw new Error('Firebase Authentication is not available.');
-    await firebaseAuth.signInWithEmailAndPassword(ADMIN_EMAIL, val);
+    await getFirebaseAuth().signInWithEmailAndPassword(ADMIN_EMAIL, val);
     document.getElementById('adminPass').value = '';
     err.classList.add('hidden');
   } catch (error) {
@@ -374,7 +373,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initAdmin();
   initAdminPassToggle();
   if (firebaseAuth) {
-    firebaseAuth.onAuthStateChanged(user => {
+    getFirebaseAuth().onAuthStateChanged(user => {
       adminAuthed = !!user && user.email === ADMIN_EMAIL;
       if (adminAuthed) {
         initializeProductCatalogIfNeeded().then(() => {
