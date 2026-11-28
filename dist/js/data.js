@@ -8,6 +8,7 @@ const WHATSAPP_ORDER = '919251200453';
 const WHATSAPP_CHAT = '919251200453';
 const PHONE = '+919251200453';
 const PHONE_DISPLAY = '+91 92512 00453';
+const ADMIN_EMAIL = 'mamtamadan1980@gmail.com';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyChS_IqLnv4xT-ecChHgIuQD5Lc5Z4fSuw',
@@ -48,13 +49,17 @@ const DEFAULT_REVIEWS = [
 ];
 
 let firebaseDb = null;
+let firebaseAuth = null;
 let firebaseSyncPromise = Promise.resolve();
+let privateFirebaseUnsubscribers = [];
+let hasReceivedRemoteProducts = false;
 
 function initializeFirebase() {
   if (!window.firebase || !window.firebase.firestore) return null;
   if (!firebaseDb) {
     const existingApp = window.firebase.apps && window.firebase.apps.length ? window.firebase.apps[0] : window.firebase.initializeApp(firebaseConfig);
     firebaseDb = existingApp.firestore();
+    if (typeof existingApp.auth === 'function') firebaseAuth = existingApp.auth();
   }
   return firebaseDb;
 }
@@ -65,48 +70,16 @@ function getFirebaseCollection(name) {
   return db.collection(name);
 }
 
-async function uploadProductImage(file, productId, imageType) {
+async function uploadProductImage(file) {
   if (!file) return '';
-  if (!window.firebase || typeof window.firebase.storage !== 'function') {
-    throw new Error('Firebase Storage is not available.');
-  }
   if (!file.type.startsWith('image/')) throw new Error('Please select an image file.');
-  if (file.size > 5 * 1024 * 1024) throw new Error('Each image must be smaller than 5 MB.');
-
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const storageRef = window.firebase.storage().ref(`products/${productId}/${imageType}-${Date.now()}-${safeName}`);
-  const uploadTask = storageRef.put(file);
-  const uploadResult = new Promise((resolve, reject) => {
-    uploadTask.on('state_changed', null, reject, () => resolve(uploadTask.snapshot));
+  if (file.size > 600 * 1024) throw new Error('Each selected image must be 600 KB or smaller.');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.readAsDataURL(file);
   });
-  const timeout = new Promise((resolve, reject) => {
-    setTimeout(() => reject(new Error('Image upload timed out. Saving small images locally in Firebase instead.')), 10000);
-  });
-
-  try {
-    await Promise.race([uploadResult, timeout]);
-    return await Promise.race([
-      storageRef.getDownloadURL(),
-      new Promise((resolve, reject) => setTimeout(() => reject(new Error('Could not get the uploaded image URL from Firebase Storage.')), 15000))
-    ]);
-  } catch (error) {
-    if (file.size <= 700 * 1024) {
-      console.warn('Firebase Storage upload failed; saving this small image in Firestore instead.', error);
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('Could not read the selected image.'));
-        reader.readAsDataURL(file);
-      });
-    }
-    const messages = {
-      'storage/unauthorized': 'Firebase Storage denied this upload. Update your Storage rules.',
-      'storage/unauthenticated': 'Firebase requires authentication for Storage uploads.',
-      'storage/bucket-not-found': 'Firebase Storage is not enabled for this project.',
-      'storage/retry-limit-exceeded': 'Firebase Storage could not complete the upload. Try again.'
-    };
-    throw new Error(messages[error.code] || error.message || 'Image upload failed.');
-  }
 }
 
 function persistCollectionToFirebase(name, items) {
@@ -130,9 +103,46 @@ function persistCollectionToFirebase(name, items) {
   return writePromise;
 }
 
+function persistDocumentToFirebase(name, item) {
+  const collectionRef = getFirebaseCollection(name);
+  if (!collectionRef) return Promise.reject(new Error('Firebase is not available.'));
+  if (!item || !item.id) return Promise.reject(new Error('A document ID is required.'));
+  return collectionRef.doc(String(item.id)).set({ ...item, id: String(item.id) });
+}
+
+function deleteDocumentFromFirebase(name, id) {
+  const collectionRef = getFirebaseCollection(name);
+  if (!collectionRef) return Promise.reject(new Error('Firebase is not available.'));
+  return collectionRef.doc(String(id)).delete();
+}
+
+async function initializeProductCatalogIfNeeded() {
+  const db = initializeFirebase();
+  if (!db) throw new Error('Firebase is not available.');
+  const markerRef = db.collection('settings').doc('catalogBootstrap');
+  const marker = await markerRef.get();
+  if (marker.exists) return;
+
+  const snapshot = await db.collection('products').limit(1).get();
+  const catalogToSeed = products.length ? products : DEFAULT_PRODUCTS;
+  if (snapshot.empty) {
+    const batch = db.batch();
+    catalogToSeed.forEach(product => {
+      batch.set(db.collection('products').doc(String(product.id)), product);
+    });
+    await batch.commit();
+  }
+  await markerRef.set({ initializedAt: firebase.firestore.FieldValue.serverTimestamp() });
+}
+
 function applyRemoteCollection(name, list) {
   if (!Array.isArray(list)) return;
   if (name === 'products') {
+    if (!list.length && !hasReceivedRemoteProducts) {
+      hasReceivedRemoteProducts = true;
+      return;
+    }
+    hasReceivedRemoteProducts = true;
     products = list;
     localStorage.setItem('kp_products', JSON.stringify(products));
     if (typeof window.renderFeatured === 'function') window.renderFeatured();
@@ -151,9 +161,7 @@ function applyRemoteCollection(name, list) {
 function syncFirebaseCollections() {
   const collectionRefs = [
     { name: 'products', handler: value => applyRemoteCollection('products', value) },
-    { name: 'reviews', handler: value => applyRemoteCollection('reviews', value) },
-    { name: 'orders', handler: value => { const list = Array.isArray(value) ? value : []; localStorage.setItem('kp_orders', JSON.stringify(list)); if (typeof window.renderAdminOrders === 'function') window.renderAdminOrders(); } },
-    { name: 'enquiries', handler: value => { const list = Array.isArray(value) ? value : []; localStorage.setItem('kp_enquiries', JSON.stringify(list)); if (typeof window.renderAdminEnquiries === 'function') window.renderAdminEnquiries(); } }
+    { name: 'reviews', handler: value => applyRemoteCollection('reviews', value) }
   ];
 
   collectionRefs.forEach(({ name, handler }) => {
@@ -164,6 +172,30 @@ function syncFirebaseCollections() {
       handler(list);
     }, error => console.warn('Firestore listener failed for ' + name, error));
   });
+}
+
+function syncPrivateFirebaseCollections() {
+  stopPrivateFirebaseCollections();
+  const collectionRefs = [
+    { name: 'orders', key: 'kp_orders', render: 'renderAdminOrders' },
+    { name: 'enquiries', key: 'kp_enquiries', render: 'renderAdminEnquiries' }
+  ];
+
+  collectionRefs.forEach(({ name, key, render }) => {
+    const collectionRef = getFirebaseCollection(name);
+    if (!collectionRef) return;
+    const unsubscribe = collectionRef.onSnapshot(snapshot => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      localStorage.setItem(key, JSON.stringify(list));
+      if (typeof window[render] === 'function') window[render]();
+    }, error => console.warn('Firebase listener failed for ' + name, error));
+    privateFirebaseUnsubscribers.push(unsubscribe);
+  });
+}
+
+function stopPrivateFirebaseCollections() {
+  privateFirebaseUnsubscribers.forEach(unsubscribe => unsubscribe());
+  privateFirebaseUnsubscribers = [];
 }
 
 /* ---- State (initialized from localStorage) ---- */
@@ -188,9 +220,24 @@ function loadProducts() {
   localStorage.setItem('kp_products', JSON.stringify(DEFAULT_PRODUCTS));
   return JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
 }
-function saveProducts() {
-  localStorage.setItem('kp_products', JSON.stringify(products));
-  return persistCollectionToFirebase('products', products);
+function saveProducts(product) {
+  if (!product) return Promise.reject(new Error('A product is required to save.'));
+  return persistDocumentToFirebase('products', product).then(() => {
+    const index = products.findIndex(existing => existing.id === product.id);
+    if (index < 0) products.push(product);
+    else products[index] = product;
+    localStorage.setItem('kp_products', JSON.stringify(products));
+  });
+}
+function removeProductFromFirebase(id) {
+  return deleteDocumentFromFirebase('products', id).then(() => {
+    products = products.filter(product => product.id !== id);
+    localStorage.setItem('kp_products', JSON.stringify(products));
+  });
+}
+function saveReviews() {
+  localStorage.setItem('kp_reviews', JSON.stringify(reviews));
+  return persistCollectionToFirebase('reviews', reviews);
 }
 function loadReviews() {
   const stored = localStorage.getItem('kp_reviews');
@@ -198,55 +245,21 @@ function loadReviews() {
   localStorage.setItem('kp_reviews', JSON.stringify(DEFAULT_REVIEWS));
   return JSON.parse(JSON.stringify(DEFAULT_REVIEWS));
 }
-function saveReviews() {
-  localStorage.setItem('kp_reviews', JSON.stringify(reviews));
-  persistCollectionToFirebase('reviews', reviews);
-}
 function getEnquiries() { return JSON.parse(localStorage.getItem('kp_enquiries') || '[]'); }
 function setEnquiries(e) {
   localStorage.setItem('kp_enquiries', JSON.stringify(e));
-  persistCollectionToFirebase('enquiries', e);
 }
 function getOrders() { return JSON.parse(localStorage.getItem('kp_orders') || '[]'); }
 function setOrders(o) {
   localStorage.setItem('kp_orders', JSON.stringify(o));
-  persistCollectionToFirebase('orders', o);
+}
+function saveEnquiryToFirebase(enquiry) {
+  return persistDocumentToFirebase('enquiries', enquiry);
+}
+function saveOrderToFirebase(order) {
+  return persistDocumentToFirebase('orders', order);
 }
 function getGasUrl() { return localStorage.getItem('kp_gas_url') || ''; }
-
-const adminSettingsRef = () => {
-  const db = initializeFirebase();
-  return db && typeof db.collection === 'function' ? db.collection('settings').doc('admin') : null;
-};
-
-async function hashAdminPasscode(passcode) {
-  const cryptoApi = (globalThis.crypto && globalThis.crypto.subtle) || (window && window.crypto && window.crypto.subtle);
-  if (!cryptoApi) {
-    throw new Error('This browser does not support Web Crypto. Please use Chrome, Edge, or Firefox on localhost/HTTPS.');
-  }
-
-  const encoded = new TextEncoder().encode(passcode);
-  const digest = await cryptoApi.digest('SHA-256', encoded);
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-async function getAdminPasscode() {
-  const settingsRef = adminSettingsRef();
-  if (!settingsRef) throw new Error('Firebase is not available.');
-  const snapshot = await settingsRef.get();
-  const passcodeHash = snapshot.exists && snapshot.data().passcodeHash;
-  if (!passcodeHash) throw new Error('Admin passcode is not configured in Firebase.');
-  return passcodeHash;
-}
-
-async function saveAdminPasscode(passcode) {
-  const settingsRef = adminSettingsRef();
-  if (!settingsRef) throw new Error('Firebase is not available.');
-  await settingsRef.set({
-    passcodeHash: await hashAdminPasscode(passcode),
-    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-  }, { merge: true });
-}
 
 /* ---- Helpers ---- */
 function finalPrice(p) { return Math.round(p.price * (1 - (p.discount || 0) / 100)); }

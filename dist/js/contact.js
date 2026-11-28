@@ -2,7 +2,7 @@
    Contact Page — Enquiry form submission
    ============================================================ */
 
-function submitEnquiry(e) {
+async function submitEnquiry(e) {
   e.preventDefault();
   const f = e.target;
   const enq = {
@@ -17,6 +17,12 @@ function submitEnquiry(e) {
   };
   const enqs = getEnquiries();
   enqs.unshift(enq);
+  try {
+    await saveEnquiryToFirebase(enq);
+  } catch (error) {
+    toast('Unable to submit your enquiry: ' + error.message);
+    return;
+  }
   setEnquiries(enqs);
   pushToSheets({ type: 'enquiry', enquiry: enq });
   f.reset();

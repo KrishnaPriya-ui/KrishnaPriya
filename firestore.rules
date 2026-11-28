@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'mamtamadan1980@gmail.com';
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly([
+          'id', 'date', 'name', 'phone', 'address', 'items', 'total',
+          'status', 'size', 'qty', 'notes', 'product', 'brand', 'price'
+        ])
+        && request.resource.data.keys().hasAll([
+          'id', 'date', 'name', 'phone', 'total', 'status'
+        ])
+        && request.resource.data.status == 'New';
+    }
+
+    match /enquiries/{enquiryId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly([
+          'id', 'date', 'name', 'phone', 'category', 'message', 'status', 'notes'
+        ])
+        && request.resource.data.keys().hasAll([
+          'id', 'date', 'name', 'phone', 'category', 'message', 'status'
+        ])
+        && request.resource.data.status == 'Pending';
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -22,25 +22,28 @@ async function adminLogin(e) {
   const button = e.target.querySelector('button');
   button.disabled = true;
   try {
-    if (await hashAdminPasscode(val) === await getAdminPasscode()) {
-      adminAuthed = true;
-      err.classList.add('hidden');
-      initAdmin();
-      return;
-    }
-    err.textContent = 'Incorrect passcode.';
-    err.classList.remove('hidden');
+    if (!firebaseAuth) throw new Error('Firebase Authentication is not available.');
+    await firebaseAuth.signInWithEmailAndPassword(ADMIN_EMAIL, val);
+    document.getElementById('adminPass').value = '';
+    err.classList.add('hidden');
   } catch (error) {
-    err.textContent = error.message;
+    err.textContent = error.code === 'auth/configuration-not-found' || error.code === 'auth/operation-not-allowed'
+      ? 'Firebase Authentication is not configured. In Firebase Console, click Get started under Authentication, enable Email/Password, and save.'
+      : error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password' || error.code === 'auth/user-not-found'
+        ? 'Incorrect passcode, or the Firebase admin account has not been created.'
+        : error.message;
     err.classList.remove('hidden');
   } finally {
     button.disabled = false;
   }
 }
 
-function adminLogout() {
-  adminAuthed = false;
-  initAdmin();
+async function adminLogout() {
+  try {
+    await firebaseAuth.signOut();
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 function setAdminTab(tab) {
@@ -70,16 +73,30 @@ function renderAdminProducts() {
   </tr>`).join('');
 }
 
-function toggleAvail(id) {
+async function toggleAvail(id) {
   const p = products.find(x => x.id === id);
-  if (p) { p.available = !p.available; saveProducts(); renderAdminProducts(); renderFeatured(); }
+  if (!p) return;
+  p.available = !p.available;
+  try {
+    await saveProducts(p);
+    renderAdminProducts(); renderFeatured();
+    if (typeof window.renderNewArrivals === 'function') window.renderNewArrivals();
+  } catch (error) {
+    p.available = !p.available;
+    toast(error.message);
+  }
 }
 
-function deleteProduct(id) {
+async function deleteProduct(id) {
   if (!confirm('Delete this product?')) return;
-  products = products.filter(p => p.id !== id);
-  saveProducts(); renderAdminProducts(); renderFeatured();
-  toast('Product deleted');
+  try {
+    await removeProductFromFirebase(id);
+    renderAdminProducts(); renderFeatured();
+    if (typeof window.renderNewArrivals === 'function') window.renderNewArrivals();
+    toast('Product deleted');
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 function openProductModal(id) {
@@ -111,10 +128,15 @@ async function saveProduct(e) {
   const existing = products.find(p => p.id === id);
   const saveButton = f.querySelector('button[type="submit"]');
   saveButton.disabled = true;
-  saveButton.textContent = 'Uploading...';
+  saveButton.textContent = 'Saving...';
   try {
-    const image = await uploadProductImage(f.imageFile.files[0], id, 'primary') || f.image.value.trim() || existing?.image || '';
-    const image2 = await uploadProductImage(f.image2File.files[0], id, 'hover') || f.image2.value.trim() || existing?.image2 || '';
+    const primaryImageFile = f.imageFile.files[0];
+    const hoverImageFile = f.image2File.files[0];
+    if ((primaryImageFile?.size || 0) + (hoverImageFile?.size || 0) > 600 * 1024) {
+      throw new Error('Selected images must total 600 KB or less. You can use hosted image URLs instead.');
+    }
+    const image = await uploadProductImage(primaryImageFile) || f.image.value.trim() || existing?.image || '';
+    const image2 = await uploadProductImage(hoverImageFile) || f.image2.value.trim() || existing?.image2 || '';
     if (!image) throw new Error('Add a primary image URL or choose a local image.');
 
     const data = {
@@ -124,11 +146,12 @@ async function saveProduct(e) {
       image, image2, desc: f.desc.value,
       featured: f.featured.checked, available: existing ? existing.available : true
     };
+    if (new Blob([JSON.stringify(data)]).size > 900 * 1024) {
+      throw new Error('Product details and images must total less than 900 KB. Use smaller images or hosted image URLs.');
+    }
     if (existing && existing.createdAt) data.createdAt = existing.createdAt;
     else if (!existing) data.createdAt = Date.now();
-    const i = products.findIndex(p => p.id === data.id);
-    if (i > -1) products[i] = data; else products.push(data);
-    await saveProducts();
+    await saveProducts(data);
     renderAdminProducts(); renderFeatured();
     if (typeof window.renderNewArrivals === 'function') window.renderNewArrivals();
     closeProductModal(); toast('Product saved');
@@ -176,7 +199,7 @@ function closeReviewModal(e) {
   document.getElementById('reviewModal').classList.add('hidden');
 }
 
-function saveReview(e) {
+async function saveReview(e) {
   e.preventDefault();
   const f = e.target;
   const data = {
@@ -189,13 +212,23 @@ function saveReview(e) {
   if (!data.name || !data.text) return;
   const i = reviews.findIndex(r => r.id === data.id);
   if (i > -1) reviews[i] = data; else reviews.unshift(data);
-  saveReviews(); renderAdminReviews(); renderReviews(); closeReviewModal(); toast('Review saved');
+  try {
+    await saveReviews();
+    renderAdminReviews(); renderReviews(); closeReviewModal(); toast('Review saved');
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
-function deleteReview(id) {
+async function deleteReview(id) {
   if (!confirm('Delete this review?')) return;
   reviews = reviews.filter(r => r.id !== id);
-  saveReviews(); renderAdminReviews(); renderReviews(); toast('Review deleted');
+  try {
+    await saveReviews();
+    renderAdminReviews(); renderReviews(); toast('Review deleted');
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 /* ---- Enquiries ---- */
@@ -219,14 +252,28 @@ function renderAdminEnquiries() {
   </tr>`).join('');
 }
 
-function setEnqStatus(id, status) {
+async function setEnqStatus(id, status) {
   const enqs = getEnquiries(); const e = enqs.find(x => x.id === id);
-  if (e) { e.status = status; setEnquiries(enqs); }
+  if (!e) return;
+  e.status = status;
+  try {
+    await saveEnquiryToFirebase(e);
+    setEnquiries(enqs);
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
-function setEnqNotes(id, notes) {
+async function setEnqNotes(id, notes) {
   const enqs = getEnquiries(); const e = enqs.find(x => x.id === id);
-  if (e) { e.notes = notes; setEnquiries(enqs); }
+  if (!e) return;
+  e.notes = notes;
+  try {
+    await saveEnquiryToFirebase(e);
+    setEnquiries(enqs);
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 /* ---- Orders ---- */
@@ -252,9 +299,16 @@ function renderAdminOrders() {
   }).join('');
 }
 
-function setOrdStatus(id, status) {
+async function setOrdStatus(id, status) {
   const orders = getOrders(); const o = orders.find(x => x.id === id);
-  if (o) { o.status = status; setOrders(orders); }
+  if (!o) return;
+  o.status = status;
+  try {
+    await saveOrderToFirebase(o);
+    setOrders(orders);
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 /* ---- Settings ---- */
@@ -275,10 +329,12 @@ function saveGasUrl() {
 async function changePass() {
   const v = document.getElementById('newPassInput').value.trim();
   const status = document.getElementById('passStatus');
-  if (v.length < 4) { status.textContent = 'Passcode must be at least 4 characters.'; return; }
+  if (v.length < 6) { status.textContent = 'Passcode must be at least 6 characters.'; return; }
   try {
-    await saveAdminPasscode(v);
-    status.textContent = 'Passcode updated for all admins.';
+    const user = firebaseAuth && firebaseAuth.currentUser;
+    if (!user || user.email !== ADMIN_EMAIL) throw new Error('Sign in to the admin account before changing its passcode.');
+    await user.updatePassword(v);
+    status.textContent = 'Passcode updated for the admin account.';
     document.getElementById('newPassInput').value = '';
     toast('Passcode changed');
   } catch (error) {
@@ -317,5 +373,23 @@ window.addEventListener('DOMContentLoaded', () => {
   initShared();
   initAdmin();
   initAdminPassToggle();
+  if (firebaseAuth) {
+    firebaseAuth.onAuthStateChanged(user => {
+      adminAuthed = !!user && user.email === ADMIN_EMAIL;
+      if (adminAuthed) {
+        initializeProductCatalogIfNeeded().then(() => {
+          const currentUser = firebaseAuth.currentUser;
+          if (currentUser && currentUser.email === ADMIN_EMAIL) syncPrivateFirebaseCollections();
+        }).catch(error => {
+          if (firebaseAuth.currentUser && firebaseAuth.currentUser.email === ADMIN_EMAIL) {
+            toast('Unable to initialize Firebase data: ' + error.message);
+          }
+        });
+      } else {
+        stopPrivateFirebaseCollections();
+      }
+      initAdmin();
+    });
+  }
   refreshIcons();
 });

@@ -417,14 +417,17 @@ function checkout() {
 }
 function saveOrderFromCart(total) {
   const orders = getOrders();
-  orders.unshift({
+  const order = {
     id: 'ord_' + Date.now(), date: new Date().toISOString(),
     name: 'WhatsApp Checkout', phone: '\u2014', address: '\u2014',
     items: cart.map(it => { const p = products.find(x => x.id === it.id); return { name: p ? p.name : '', qty: it.qty, price: finalPrice(p) }; }),
     total, status: 'New'
-  });
+  };
+  orders.unshift(order);
   setOrders(orders);
-  pushToSheets({ type: 'order', order: orders[0] });
+  saveOrderToFirebase(order).then(() => pushToSheets({ type: 'order', order })).catch(error => {
+    toast('Unable to sync this order: ' + error.message);
+  });
   cart = []; localStorage.removeItem('kp_cart'); currentDiscount = 0; updateBadges(); renderCart();
 }
 
@@ -455,9 +458,10 @@ function updateOrderTotal() {
   const qty = parseInt(document.querySelector('#orderForm [name=qty]').value) || 1;
   document.getElementById('orderTotalDisplay').textContent = formatINR(finalPrice(currentOrderProduct) * qty);
 }
-function submitOrder(e) {
+async function submitOrder(e) {
   e.preventDefault();
   const f = e.target;
+  const submitButton = f.querySelector('button[type="submit"]');
   const qty = parseInt(f.qty.value) || 1;
   const total = finalPrice(currentOrderProduct) * qty;
   const order = {
@@ -467,6 +471,14 @@ function submitOrder(e) {
     product: currentOrderProduct.name, brand: currentOrderProduct.brand || '',
     price: finalPrice(currentOrderProduct), total, status: 'New'
   };
+  submitButton.disabled = true;
+  try {
+    await saveOrderToFirebase(order);
+  } catch (error) {
+    toast('Unable to submit your order: ' + error.message);
+    submitButton.disabled = false;
+    return;
+  }
   const orders = getOrders(); orders.unshift(order); setOrders(orders);
   pushToSheets({ type: 'order', order });
   closeOrderModal();
@@ -477,6 +489,7 @@ function submitOrder(e) {
   document.getElementById('confirmWhatsapp').href = `https://wa.me/${WHATSAPP_ORDER}?text=${msg}`;
   document.getElementById('confirmModal').classList.remove('hidden');
   refreshIcons();
+  submitButton.disabled = false;
 }
 function closeConfirm() { document.getElementById('confirmModal').classList.add('hidden'); }
 

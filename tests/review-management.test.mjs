@@ -16,6 +16,7 @@ const catalogScriptText = fs.readFileSync(new URL('js/catalog.js', projectRoot),
 const viteConfigText = fs.readFileSync(new URL('vite.config.js', projectRoot), 'utf8');
 const sitemapText = fs.readFileSync(new URL('sitemap.xml', projectRoot), 'utf8');
 const robotsText = fs.readFileSync(new URL('robots.txt', projectRoot), 'utf8');
+const firestoreRulesText = fs.readFileSync(new URL('firestore.rules', projectRoot), 'utf8');
 
 test('review data and admin management exist for persisted homepage reviews', () => {
   assert.match(dataText, /DEFAULT_REVIEWS|loadReviews|saveReviews/);
@@ -39,25 +40,75 @@ test('phone and WhatsApp contact details use the same number', () => {
   assert.match(sharedText, /https:\/\/wa\.me\/\$\{WHATSAPP_CHAT\}.*\$\{PHONE_DISPLAY\}/);
   for (const page of ['index.html', 'catalog.html', 'about.html', 'contact.html', 'admin.html', 'ethnic-wear.html', 'western-wear.html', 'nightwear.html', 'cosmetics-jewelry.html']) {
     const html = fs.readFileSync(new URL(page, projectRoot), 'utf8');
-    assert.match(html, /js\/data\.js\?v=4/);
+    assert.match(html, /js\/data\.js\?v=5/);
     assert.match(html, /js\/shared\.js\?v=4/);
   }
 });
 
-test('admin passcode is shared through Firebase instead of localStorage', () => {
-  assert.match(dataText, /hashAdminPasscode|saveAdminPasscode|settings.*admin/s);
-  assert.match(adminText, /await hashAdminPasscode\(val\)|await getAdminPasscode\(\)/);
+test('admin passcode signs in through Firebase Authentication', () => {
+  assert.match(adminText, /signInWithEmailAndPassword\(ADMIN_EMAIL, val\)/);
+  assert.match(adminText, /onAuthStateChanged/);
+  assert.match(adminText, /auth\/configuration-not-found/);
+  assert.match(adminHtmlText, /firebase-auth-compat\.js/);
+  assert.match(dataText, /const ADMIN_EMAIL = 'mamtamadan1980@gmail\.com'/);
   assert.doesNotMatch(dataText, /kp_admin_pass|admin123/);
-  assert.doesNotMatch(adminText, /kp_admin_pass|getAdminPass\(/);
+  assert.match(firestoreRulesText, /request\.auth\.token\.email == 'mamtamadan1980@gmail\.com'/);
+  assert.match(firestoreRulesText, /match \/products\/\{productId\}[\s\S]*allow read: if true;[\s\S]*allow write: if isAdmin\(\);/);
+  assert.match(firestoreRulesText, /match \/orders\/\{orderId\}[\s\S]*allow read, update, delete: if isAdmin\(\);/);
 });
 
-test('admin products support Firebase Storage uploads without duplicate featured cards', () => {
-  assert.match(dataText, /uploadProductImage|firebase\.storage/);
+test('admin products support small embedded images without Firebase Storage', () => {
+  assert.match(dataText, /uploadProductImage/);
+  assert.doesNotMatch(dataText, /firebase\.storage/);
   assert.match(adminText, /imageFile|image2File|await uploadProductImage/);
-  assert.match(adminText, /await saveProducts\(\)/);
+  assert.match(adminText, /600 \* 1024/);
+  assert.match(adminText, /900 \* 1024/);
+  assert.match(adminText, /await saveProducts\(data\)/);
+  assert.match(dataText, /persistDocumentToFirebase\('products', product\)/);
   assert.match(adminHtmlText, /type="submit"[^>]*>Save Product/);
   assert.match(sharedText, /products\.filter\(p => p\.featured && p\.available\)/);
   assert.doesNotMatch(sharedText, /\.concat\(products\.filter/);
+});
+
+test('saving a product upserts one Firestore document without clearing the catalog', async () => {
+  const writes = [];
+  const stored = new Map();
+  const db = {
+    collection(name) {
+      return {
+        doc(id) {
+          return {
+            set(value) {
+              writes.push({ name, id, value });
+              return Promise.resolve();
+            },
+            delete() { return Promise.resolve(); },
+          };
+        },
+      };
+    },
+  };
+  const app = { firestore: () => db };
+  const localStorage = {
+    getItem(key) { return stored.has(key) ? stored.get(key) : null; },
+    setItem(key, value) { stored.set(key, value); },
+  };
+  const context = {
+    localStorage,
+    window: {
+      firebase: { apps: [app], firestore: {} },
+      addEventListener() {},
+    },
+  };
+
+  runInNewContext(dataText, context);
+  await runInNewContext("saveProducts({ id: 'new-product', name: 'New product' })", context);
+
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].name, 'products');
+  assert.equal(writes[0].id, 'new-product');
+  assert.equal(writes[0].value.id, 'new-product');
+  assert.ok(JSON.parse(stored.get('kp_products')).some(product => product.id === 'new-product'));
 });
 
 test('public navigation hides admin and category pages are crawlable', () => {
@@ -159,9 +210,8 @@ test('homepage new arrivals support the requested price thresholds', () => {
   assert.match(homeText, /contact\.html/);
 });
 
-test('product image uploads report Firebase failures instead of hanging forever', () => {
-  assert.match(dataText, /uploadTask\.on\('state_changed'/);
-  assert.match(dataText, /Image upload timed out/);
-  assert.match(dataText, /storage\/unauthorized/);
-  assert.match(dataText, /saving this small image in Firestore instead/);
+test('product image reads reject invalid files and oversized images', () => {
+  assert.match(dataText, /file\.type\.startsWith\('image\/'\)/);
+  assert.match(dataText, /file\.size > 600 \* 1024/);
+  assert.match(dataText, /reader\.onerror/);
 });
