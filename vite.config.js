@@ -45,6 +45,8 @@ export default defineConfig({
         'western-wear.html',
         'nightwear.html',
         'cosmetics-jewelry.html',
+        'product.html',
+        'policy.html',
       ],
     },
   },

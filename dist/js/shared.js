@@ -11,6 +11,15 @@ const NAV_LINKS = [
   { label: 'Enquiry & Contact', page: 'contact.html', view: 'contact' },
 ];
 
+const CATEGORY_LINKS = [
+  { label: 'Salwar Suits', category: 'Ethnic Wear' },
+  { label: 'Formal Wear', category: 'Ethnic Wear' },
+  { label: 'Ethnic Wear', page: 'ethnic-wear.html' },
+  { label: 'Western Wear', page: 'western-wear.html' },
+  { label: 'Night Wear', page: 'nightwear.html' },
+  { label: 'Cosmetics & Jewelry', page: 'cosmetics-jewelry.html' },
+];
+
 /* ---- Determine current page from filename ---- */
 function currentPage() {
   const path = window.location.pathname.split('/').pop() || 'index.html';
@@ -37,24 +46,41 @@ function buildAnnouncement() {
 /* ---- Build header ---- */
 function buildHeader() {
   const view = activeView();
-  const navItems = NAV_LINKS.map(l =>
+  const navItems = NAV_LINKS.filter(l => l.view !== 'catalog' && l.view !== 'home').map(l =>
     `<a href="${l.page}" class="nav-link ${l.view === view ? 'active' : ''}">${l.label}</a>`
   ).join('');
-  const mobileNavItems = NAV_LINKS.map(l =>
-    `<a href="${l.page}" class="py-1">${l.label}</a>`
-  ).join('');
+  const desktopCatalog = `
+    <div class="relative group">
+      <a href="catalog.html" class="nav-link ${view === 'catalog' ? 'active' : ''} flex items-center gap-1">Shop <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></a>
+      <div class="absolute left-1/2 -translate-x-1/2 top-full pt-4 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition z-50">
+        <div class="w-56 rounded-xl border border-sand bg-cream shadow-xl p-2">
+          ${CATEGORY_LINKS.map(item => `<a href="${item.page || ('catalog.html?category=' + encodeURIComponent(item.category))}" class="block px-4 py-2.5 rounded-lg text-sm hover:bg-beige">${item.label}</a>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  const mobileNavItems = NAV_LINKS.map(l => `<a href="${l.page}" class="py-1">${l.label}</a>`).join('') + `
+    <details class="border-t border-sand pt-3">
+      <summary class="cursor-pointer py-1">Shop Categories</summary>
+      <div class="pl-3 pt-2 flex flex-col gap-2 text-charcoal-soft">
+        ${CATEGORY_LINKS.map(item => `<a href="${item.page || ('catalog.html?category=' + encodeURIComponent(item.category))}" class="py-1">${item.label}</a>`).join('')}
+      </div>
+    </details>`;
 
   return `<header id="siteHeader" class="sticky top-0 z-40 bg-cream/95 backdrop-blur-md border-b border-sand transition-all">
     <div class="max-w-7xl mx-auto px-4 sm:px-6">
       <div class="flex items-center justify-between h-20 gap-4">
         <a href="index.html" class="flex items-center gap-2 shrink-0">
-          <div class="w-10 h-10 rounded-full bg-terracotta flex items-center justify-center text-cream font-display text-xl">K</div>
+          <img src="logo.svg" alt="Krishna Priya Fashion" class="w-11 h-11 rounded-full" />
           <div class="leading-tight">
             <div class="font-display text-lg sm:text-xl text-charcoal">Krishna Priya</div>
             <div class="text-[10px] tracking-[0.25em] uppercase text-muted -mt-0.5">Fashion \u00B7 Jaipur</div>
           </div>
         </a>
-        <nav class="hidden lg:flex items-center gap-8 text-sm font-medium text-charcoal-soft">${navItems}</nav>
+        <nav class="hidden lg:flex items-center gap-8 text-sm font-medium text-charcoal-soft">
+          <a href="index.html" class="nav-link ${view === 'home' ? 'active' : ''}">Home</a>
+          ${desktopCatalog}
+          ${navItems}
+        </nav>
         <div class="flex items-center gap-3 sm:gap-5">
           <div class="hidden md:flex items-center bg-beige rounded-full px-4 py-2 w-56">
             <i data-lucide="search" class="w-4 h-4 text-muted"></i>
@@ -90,7 +116,7 @@ function buildFooter() {
     <div class="max-w-7xl mx-auto px-6 grid md:grid-cols-4 gap-10">
       <div class="md:col-span-2">
         <div class="flex items-center gap-2 mb-4">
-          <div class="w-10 h-10 rounded-full bg-terracotta flex items-center justify-center text-cream font-display text-xl">K</div>
+          <img src="logo.svg" alt="Krishna Priya Fashion" class="w-11 h-11 rounded-full" />
           <div class="leading-tight">
             <div class="font-display text-xl text-cream">Krishna Priya Fashion</div>
             <div class="text-[10px] tracking-[0.25em] uppercase text-cream/40">Designer Boutique for Women</div>
@@ -105,6 +131,9 @@ function buildFooter() {
           <li><a href="catalog.html" class="hover:text-gold-soft transition">Catalog</a></li>
           <li><a href="about.html" class="hover:text-gold-soft transition">About Us</a></li>
           <li><a href="contact.html" class="hover:text-gold-soft transition">Contact</a></li>
+          <li><a href="policy.html#shopping-policy" class="hover:text-gold-soft transition">Shopping Policy</a></li>
+          <li><a href="policy.html#return-policy" class="hover:text-gold-soft transition">Return Policy</a></li>
+          <li><a href="policy.html#privacy-policy" class="hover:text-gold-soft transition">Privacy Policy</a></li>
         </ul>
       </div>
       <div>
@@ -112,9 +141,26 @@ function buildFooter() {
         <ul class="space-y-2 text-sm text-cream/60">
           <li class="flex gap-2"><i data-lucide="map-pin" class="w-4 h-4 shrink-0 mt-0.5"></i> VivaCity Mall, Jagatpura, Jaipur</li>
           <li class="flex gap-2"><i data-lucide="phone" class="w-4 h-4 shrink-0 mt-0.5"></i> <a href="tel:${PHONE}" class="hover:text-gold-soft">${PHONE_DISPLAY}</a></li>
+          <li class="flex gap-2"><i data-lucide="mail" class="w-4 h-4 shrink-0 mt-0.5"></i> <a href="mailto:${ADMIN_EMAIL}" class="hover:text-gold-soft">${ADMIN_EMAIL}</a></li>
           <li class="flex gap-2"><i data-lucide="message-circle" class="w-4 h-4 shrink-0 mt-0.5"></i> <a href="https://wa.me/${WHATSAPP_CHAT}" target="_blank" class="hover:text-gold-soft">${PHONE_DISPLAY}</a></li>
           <li class="flex gap-2"><i data-lucide="clock" class="w-4 h-4 shrink-0 mt-0.5"></i> 10:30 AM \u2013 9:00 PM Daily</li>
         </ul>
+        <div class="flex items-center gap-3 mt-5" aria-label="Social media">
+          <a href="https://www.facebook.com/" target="_blank" rel="nofollow noopener noreferrer" aria-label="Facebook" class="hover:text-gold-soft"><i data-lucide="facebook" class="w-5 h-5"></i></a>
+          <a href="https://www.instagram.com/" target="_blank" rel="nofollow noopener noreferrer" aria-label="Instagram" class="hover:text-gold-soft"><i data-lucide="instagram" class="w-5 h-5"></i></a>
+          <a href="https://twitter.com/" target="_blank" rel="nofollow noopener noreferrer" aria-label="Twitter" class="hover:text-gold-soft"><i data-lucide="twitter" class="w-5 h-5"></i></a>
+          <a href="https://www.youtube.com/" target="_blank" rel="nofollow noopener noreferrer" aria-label="YouTube" class="hover:text-gold-soft"><i data-lucide="youtube" class="w-5 h-5"></i></a>
+          <a href="https://in.pinterest.com/" target="_blank" rel="nofollow noopener noreferrer" aria-label="Pinterest" class="hover:text-gold-soft"><i data-lucide="pin" class="w-5 h-5"></i></a>
+        </div>
+      </div>
+    </div>
+    <div class="max-w-7xl mx-auto px-6 mt-12 pt-10 border-t border-cream/10">
+      <h2 class="font-display text-2xl text-cream mb-5">Frequently Asked Questions</h2>
+      <div class="grid md:grid-cols-2 gap-3">
+        <details class="rounded-xl border border-cream/10 p-4"><summary class="cursor-pointer text-sm text-cream">Do you offer delivery in Jaipur?</summary><p class="text-sm text-cream/60 mt-3">Yes. Free delivery is available in Jaipur subject to applicable service terms.</p></details>
+        <details class="rounded-xl border border-cream/10 p-4"><summary class="cursor-pointer text-sm text-cream">Can I buy online?</summary><p class="text-sm text-cream/60 mt-3">Yes. Add items to your bag and complete the order through WhatsApp.</p></details>
+        <details class="rounded-xl border border-cream/10 p-4"><summary class="cursor-pointer text-sm text-cream">Where is the boutique located?</summary><p class="text-sm text-cream/60 mt-3">Krishna Priya Fashion is at K-01, Ground Floor, VivaCity Mall, Jagatpura, Jaipur.</p></details>
+        <details class="rounded-xl border border-cream/10 p-4"><summary class="cursor-pointer text-sm text-cream">What is the exchange policy?</summary><p class="text-sm text-cream/60 mt-3">Exchanges have a ₹149 reverse-shipping charge. Damaged or incorrect items must be reported within 72 hours.</p></details>
       </div>
     </div>
     <div class="max-w-7xl mx-auto px-6 mt-12 pt-6 border-t border-cream/10 text-xs text-cream/40 flex flex-col sm:flex-row justify-between gap-2">
@@ -262,7 +308,9 @@ function productCard(p) {
   const inWish = wishlist.includes(p.id);
   return `<div class="product-card group">
     <div class="relative aspect-[3/4] rounded-2xl overflow-hidden bg-sand">
-      <img src="${p.image}" alt="${escapeHtml(p.name)}" class="product-card-img w-full h-full object-cover" ${p.image2 ? `onmouseover="this.src='${p.image2}'" onmouseout="this.src='${p.image}'"` : ''} />
+      <a href="product.html?id=${encodeURIComponent(p.id)}" aria-label="View ${escapeHtml(p.name)} details">
+        <img src="${p.image}" alt="${escapeHtml(p.name)}" class="product-card-img w-full h-full object-cover" ${p.image2 ? `onmouseover="this.src='${p.image2}'" onmouseout="this.src='${p.image}'"` : ''} />
+      </a>
       ${p.discount > 0 ? `<span class="absolute top-3 left-3 bg-terracotta text-cream text-xs px-2.5 py-1 rounded-full">-${p.discount}%</span>` : ''}
       ${out ? `<span class="absolute top-3 right-3 bg-charcoal/70 text-cream text-xs px-2.5 py-1 rounded-full">Sold Out</span>` : ''}
       <button onclick="toggleWishlist('${p.id}')" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-cream/90 flex items-center justify-center hover:bg-cream transition ${inWish ? 'text-rose-deep' : ''}" aria-label="Wishlist">
@@ -275,7 +323,7 @@ function productCard(p) {
     </div>
     <div class="mt-3 px-1">
       <p class="text-[10px] tracking-[0.2em] uppercase text-muted">${escapeHtml(p.brand || '')}</p>
-      <h3 class="text-sm font-medium leading-snug mt-1 line-clamp-2">${escapeHtml(p.name)}</h3>
+      <h3 class="text-sm font-medium leading-snug mt-1 line-clamp-2"><a href="product.html?id=${encodeURIComponent(p.id)}" class="hover:text-terracotta">${escapeHtml(p.name)}</a></h3>
       <div class="flex items-center gap-2 mt-1.5">
         <span class="font-display text-base text-charcoal">${formatINR(finalPrice(p))}</span>
         ${p.discount > 0 ? `<span class="text-xs text-muted line-through">${formatINR(p.price)}</span>` : ''}
@@ -511,8 +559,69 @@ function initScrollShadow() {
 }
 
 /* ---- Global init (call on every page) ---- */
+function ensurePageSEO() {
+  const ensureMeta = (name, content, attribute = 'name') => {
+    let meta = document.head.querySelector(`meta[${attribute}="${name}"]`);
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute(attribute, name);
+      document.head.appendChild(meta);
+    }
+    if (!meta.content) meta.content = content;
+  };
+  ensureMeta('author', 'Madan Mohan Sharma');
+  ensureMeta('publisher', 'Krishna Priya Fashion');
+  ensureMeta('robots', 'index, follow');
+  ensureMeta('og:type', 'website', 'property');
+  ensureMeta('og:locale', 'en_IN', 'property');
+  ensureMeta('og:site_name', 'Krishna Priya Fashion', 'property');
+  ensureMeta('og:title', document.title, 'property');
+  ensureMeta('og:image', 'https://krishnapriyafashion.in/logo.svg', 'property');
+  ensureMeta('og:url', window.location.href.split('?')[0], 'property');
+  ensureMeta('twitter:card', 'summary_large_image', 'name');
+
+  if (!document.head.querySelector('link[rel="canonical"]')) {
+    const canonical = document.createElement('link');
+    canonical.rel = 'canonical';
+    canonical.href = window.location.href.split('?')[0];
+    document.head.appendChild(canonical);
+  }
+
+  const pageName = document.body?.dataset.category || ({
+    'about.html': 'About',
+    'catalog.html': 'Catalog',
+    'ethnic-wear.html': 'Ethnic Wear',
+    'western-wear.html': 'Western Wear',
+    'nightwear.html': 'Nightwear',
+    'cosmetics-jewelry.html': 'Cosmetics & Jewelry',
+    'contact.html': 'Contact',
+    'product.html': 'Product',
+    'policy.html': 'Policies'
+  }[currentPage()] || 'Home');
+
+  const schemas = [
+    {"@context":"https://schema.org","@type":"Organization","name":"Krishna Priya Fashion","url":"https://krishnapriyafashion.in/","logo":"https://krishnapriyafashion.in/logo.svg","contactPoint":{"@type":"ContactPoint","telephone":"+91 92512 00453","contactType":"sales","areaServed":"IN","availableLanguage":["en","Hindi"]}},
+    {"@context":"https://schema.org","@type":"Person","name":"Madan Mohan Sharma","url":"https://krishnapriyafashion.in/","image":"https://krishnapriyafashion.in/logo.svg","jobTitle":"Owner","worksFor":{"@type":"Organization","name":"Krishna Priya Fashion","url":"https://krishnapriyafashion.in/"}},
+    {"@context":"https://schema.org","@type":"WebSite","name":"Krishna Priya Fashion","url":"https://krishnapriyafashion.in/","potentialAction":{"@type":"SearchAction","target":"https://krishnapriyafashion.in/catalog.html?search={search_term_string}","query-input":"required name=search_term_string"}},
+    {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://krishnapriyafashion.in/"},{"@type":"ListItem","position":2,"name":pageName,"item":window.location.href.split('?')[0]}]},
+    {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+      {"@type":"Question","name":"Do you offer delivery in Jaipur?","acceptedAnswer":{"@type":"Answer","text":"Yes. Free delivery is available in Jaipur subject to applicable service terms."}},
+      {"@type":"Question","name":"Can I buy online?","acceptedAnswer":{"@type":"Answer","text":"Yes. Add items to your bag and complete the order through WhatsApp."}},
+      {"@type":"Question","name":"Where is the boutique located?","acceptedAnswer":{"@type":"Answer","text":"Krishna Priya Fashion is at VivaCity Mall, Jagatpura, Jaipur."}},
+      {"@type":"Question","name":"What is the exchange policy?","acceptedAnswer":{"@type":"Answer","text":"Exchanges have a Rs. 149 reverse-shipping charge and damaged or incorrect items must be reported within 72 hours."}}
+    ]}
+  ];
+  schemas.forEach(schema => {
+    const script = document.createElement('script');
+    script.type = 'application/ld+json';
+    script.textContent = JSON.stringify(schema);
+    document.head.appendChild(script);
+  });
+}
+
 function initShared() {
   injectSharedUI();
+  ensurePageSEO();
   startAnnounce();
   initReveal();
   initScrollShadow();
